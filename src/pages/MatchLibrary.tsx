@@ -1,3 +1,4 @@
+import { BOX_SCORE_FIELDS, boxScoreForUpload, type BoxScoreInput } from "../services/matchSummary";
 import React, { useEffect, useState } from "react";
 import { Link, navigate } from "../lib/router";
 import { api, ApiError, type MatchSummary, type SessionUser, type Usage } from "../lib/api";
@@ -218,6 +219,7 @@ const UploadDialog: React.FC<{ onClose: () => void; onCreated: () => void }> = (
   const [homeTeam, setHomeTeam] = useState("");
   const [awayTeam, setAwayTeam] = useState("");
   const [playedAt, setPlayedAt] = useState("");
+  const [boxScore, setBoxScore] = useState<BoxScoreInput>({ 0: {}, 1: {} });
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -254,6 +256,13 @@ const UploadDialog: React.FC<{ onClose: () => void; onCreated: () => void }> = (
       setError("Choose a match artefact to upload.");
       return;
     }
+    let totals: unknown;
+    try {
+      totals = boxScoreForUpload(parsed.box_score, boxScore);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Check the match totals.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -264,7 +273,7 @@ const UploadDialog: React.FC<{ onClose: () => void; onCreated: () => void }> = (
         awayTeam: awayTeam || null,
         playedAt: playedAt || null,
         source: "pipeline",
-        payload: parsed,
+        payload: totals === undefined ? parsed : { ...parsed, box_score: totals },
       });
       onCreated();
     } catch (err) {
@@ -330,6 +339,40 @@ const UploadDialog: React.FC<{ onClose: () => void; onCreated: () => void }> = (
             <LabeledInput label="Away team" value={awayTeam} onChange={setAwayTeam} placeholder="Manchester City" />
             <LabeledInput label="Played on" value={playedAt} onChange={setPlayedAt} placeholder="2026-10-14" />
           </div>
+
+          <details className="rounded-xl border border-white/15 bg-slate-950/40 p-3">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-100">Add verified match totals (optional)</summary>
+            <p className="mt-2 text-xs leading-5 text-slate-300">
+              Use figures for the same match segment from your event log or a source you can use. Enter only confirmed values. Blank leaves the export value unchanged.
+            </p>
+            <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)] items-center gap-2 text-sm">
+              <span className="text-xs text-slate-300">Statistic</span>
+              <span className="break-words text-xs font-semibold text-cyan-300">{homeTeam || "Team A"}</span>
+              <span className="break-words text-xs font-semibold text-amber-200">{awayTeam || "Team B"}</span>
+              {BOX_SCORE_FIELDS.map((field) => (
+                <React.Fragment key={field.key}>
+                  <span className="text-xs text-slate-200">{field.label}</span>
+                  {([0, 1] as const).map((id) => (
+                    <input
+                      key={id}
+                      type="number"
+                      min="0"
+                      max={field.max}
+                      step={field.decimals ? 10 ** -field.decimals : 1}
+                      aria-label={field.label + ", " + (id === 0 ? homeTeam || "Team A" : awayTeam || "Team B")}
+                      className="w-full min-w-0 rounded-md border border-white/15 bg-slate-900 px-2 py-1.5 text-white"
+                      placeholder="—"
+                      value={boxScore[id][field.key] ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setBoxScore((previous) => ({ ...previous, [id]: { ...previous[id], [field.key]: value } }));
+                      }}
+                    />
+                  ))}
+                </React.Fragment>
+              ))}
+            </div>
+          </details>
 
           {error && (
             <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>
