@@ -39,6 +39,36 @@ npm run build && NODE_ENV=production npm start
 Create an account at `/signup`. The SQLite database is created automatically at `DATABASE_PATH`
 (`./data/matchvision.db` by default).
 
+## Upload Video and Start Live on your computer
+
+With the Python dependencies installed (see below), open
+`MatchVision-Control.cmd` on Windows, or run `python matchvision_control.py`.
+Keep the launcher window open. It opens a local page in your browser.
+
+- **Upload Video:** choose a recording (up to 400 MB). Add source timestamps
+  for replays you want to skip. The page runs the analyzer and provides its
+  report and MatchVision JSON when finished.
+- **Start Live:** opens the default camera physically connected to this
+  computer and shows progress and estimated possession when coverage allows.
+  Choose **Stop and save report** to finish. Sessions stop after 10 minutes.
+  This is a prototype: camera speed and detection accuracy vary, and the
+  saved video's frame clock may differ from wall-clock time if processing lags.
+
+The page is local-only, does not stream camera video to the public site, and
+does not accept YouTube Live or network camera URLs. Results are written under
+`matchvision-runs` on this computer. The source upload is removed afterward.
+Reports use the same pitch filter and limitations described below.
+
+### vMix overlay on the same Windows computer
+
+In the operator page, copy the **vMix stats overlay** address. In vMix choose
+**Add Input → Web Browser**, paste it, then place the input on an overlay
+channel. The page is transparent outside the scoreboard and updates from the
+local camera analysis. It hides when the live job ends or the launcher closes.
+Copy the new address after restarting the launcher. This is a browser graphic,
+not SDI/NDI output or a vMix video feed. Keep the camera source and overlay as
+separate inputs.
+
 ## Automatic analysis of a recorded match
 
 On Windows, install the Python dependencies in a virtual environment from this

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MatchVision AI · vMix overlay</title>
+<style>
+body{margin:0;font:600 clamp(14px,2vw,30px)/1.25 system-ui;color:#f1f8ff}
+aside{position:fixed;left:4vw;bottom:5vh;max-width:92vw;box-sizing:border-box;background:rgba(8,21,37,.94);
+border:2px solid #8ddfff;border-radius:.6em;padding:.55em .9em;box-shadow:0 .25em .7em rgba(0,0,0,.4)}
+small{display:block;color:#a0e9ff;text-transform:uppercase;letter-spacing:.07em;font-size:.58em;margin-bottom:.2em}
+strong{font-variant-numeric:tabular-nums}span{margin-right:.8em;white-space:nowrap}
+[hidden]{display:none!important}
+</style>
+</head><body>
+<aside id="stats" hidden>
+<small>MatchVision AI · Camera estimates</small>
+<span>Possession A / B: <strong id="possession">—</strong></span>
+<span>Event candidates: <strong id="events">0</strong></span>
+</aside>
+<script>
+"use strict";
+const token = location.hash.slice(1), board = document.getElementById("stats");
+let waiting = false;
+async function tick(){
+  if (waiting || !token) return;
+  waiting = true;
+  try {
+    const response=await fetch("/api/overlay",{headers:{"X-MatchVision-Overlay":token},cache:"no-store"});
+    if (!response.ok) throw Error("Overlay unavailable");
+    const data=await response.json();
+    if (data.visible) {
+      document.getElementById("possession").textContent=data.possession ? data.possession.map(x=>x.toFixed(1)+"%").join(" / ") : "—";
+      document.getElementById("events").textContent=data.candidates;
+    }
+    board.hidden=!data.visible;
+  } catch { board.hidden=true; }
+  finally { waiting=false; }
+}
+tick();setInterval(tick,1000);
+</script></body></html>

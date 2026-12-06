@@ -66,12 +66,14 @@ class MatchVisionPipeline:
 
     def process_video(
         self,
-        input_video_path: str,
+        input_video_path: str | int,
         output_video_path: str = "tracked_match.mp4",
         max_frames: Optional[int] = None,
         stride: int = 1,
         show_preview: bool = False,
-        footage_filter=None
+        footage_filter=None,
+        stop_requested=None,
+        on_progress=None,
     ) -> Dict:
         """Processes a video file end-to-end and outputs diagnostic tracked footage.
 
@@ -86,18 +88,23 @@ class MatchVisionPipeline:
         Returns:
             Dictionary of summary telemetry, event counts, and tracking statistics.
         """
-        if not os.path.exists(input_video_path):
+        is_camera = isinstance(input_video_path, int)
+        if not is_camera and not os.path.exists(input_video_path):
             raise FileNotFoundError(f"Input video file not found: {input_video_path}")
 
         if footage_filter is not None and stride != 1:
             raise ValueError("Evidence-gated analysis needs consecutive frames (stride=1).")
-        if os.path.abspath(input_video_path) == os.path.abspath(output_video_path):
+        if not is_camera and os.path.abspath(input_video_path) == os.path.abspath(output_video_path):
             raise ValueError("Input and output video paths must be different.")
 
         # A pipeline instance can process several matches; never leak state between runs
         self._reset_match_state()
 
         cap = cv2.VideoCapture(input_video_path)
+        if is_camera and cap.isOpened():
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         if not cap.isOpened():
             raise RuntimeError(f"Failed to open video source: {input_video_path}")
 
@@ -106,7 +113,7 @@ class MatchVisionPipeline:
         src_fps = cap.get(cv2.CAP_PROP_FPS)
         if not np.isfinite(src_fps) or src_fps <= 0:
             src_fps = 30.0
-        total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+
 
         # Keep every kinematic/event model on the real source frame rate
         self.ball_tracker.fps = float(src_fps)
@@ -132,9 +139,31 @@ class MatchVisionPipeline:
         had_pitch = False
         start_time = time.time()
         latencies = []
+        last_update = 0.0
+
+        def publish_progress(force=False):
+            nonlocal last_update
+            if on_progress is None:
+                return
+            now = time.monotonic()
+            if not force and now - last_update < 0.75:
+                return
+            last_update = now
+            frames = footage_filter.counts if footage_filter is not None else {}
+            estimated = None
+            if possession_coverage >= max(src_fps, frames.get("likely_pitch", 0) * 0.05):
+                estimated = [round(100 * self.analytics.possession_frames[i] / possession_coverage, 1)
+                             for i in (0, 1)]
+            on_progress({
+                "frames": processed_count, "kept": frames.get("likely_pitch", processed_count),
+                "skipped": frames.get("excluded_range", 0) + frames.get("no_clear_pitch", 0),
+                "candidates": len(self.events), "possession": estimated,
+            })
 
         try:
             while cap.isOpened():
+                if stop_requested is not None and stop_requested():
+                    break
                 ret, frame = cap.read()
                 if not ret or frame is None:
                     break
@@ -159,6 +188,7 @@ class MatchVisionPipeline:
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.55, (240, 240, 240), 1, cv2.LINE_AA)
                         writer.write(frame)
                         processed_count += 1
+                        publish_progress()
                         continue
                     if had_pitch and not previous_pitch:
                         self.tracker.tracked_players.clear()
@@ -233,6 +263,7 @@ class MatchVisionPipeline:
                 t1 = time.time()
                 latencies.append((t1 - t0) * 1000.0)
                 processed_count += 1
+                publish_progress()
 
                 if show_preview:
                     cv2.imshow("MatchVision AI Diagnostic Output", annotated_frame)
@@ -245,12 +276,13 @@ class MatchVisionPipeline:
             if show_preview:
                 cv2.destroyAllWindows()
 
+        publish_progress(force=True)
         elapsed = time.time() - start_time
         self.fps_throughput = round(processed_count / elapsed, 1) if elapsed > 0 else 0.0
         self.avg_latency_ms = round(float(np.mean(latencies)), 1) if latencies else 0.0
 
         return {
-            "input_video": input_video_path,
+            "input_video": f"Camera {input_video_path}" if is_camera else input_video_path,
             "output_video": output_video_path,
             "processed_frames": processed_count,
             "source_fps": round(src_fps, 1),
