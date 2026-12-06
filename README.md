@@ -59,6 +59,16 @@ does not accept YouTube Live or network camera URLs. Results are written under
 `matchvision-runs` on this computer. The source upload is removed afterward.
 Reports use the same pitch filter and limitations described below.
 
+### vMix overlay on the same Windows computer
+
+In the operator page, copy the **vMix stats overlay** address. In vMix choose
+**Add Input → Web Browser**, paste it, then place the input on an overlay
+channel. The page is transparent outside the scoreboard and updates from the
+local camera analysis. It hides when the live job ends or the launcher closes.
+Copy the new address after restarting the launcher. This is a browser graphic,
+not SDI/NDI output or a vMix video feed. Keep the camera source and overlay as
+separate inputs.
+
 ## Automatic analysis of a recorded match
 
 On Windows, install the Python dependencies in a virtual environment from this

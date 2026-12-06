@@ -10,7 +10,7 @@ section{background:#13253b;border:1px solid #38516a;border-radius:16px;padding:1
 .inputs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
 button,a.action{display:inline-block;background:#92e2ff;color:#092332;border:0;border-radius:10px;padding:10px 14px;font:700 1rem system-ui;cursor:pointer;text-decoration:none}
 button:disabled{opacity:.5;cursor:not-allowed}input{display:block;box-sizing:border-box;max-width:100%;margin:7px 0 12px;font:inherit}
-input[type=text]{width:100%;border:1px solid #617e9a;border-radius:7px;background:#091726;color:#eaf4ff;padding:8px}
+input[type=text],input[type=url]{width:100%;border:1px solid #617e9a;border-radius:7px;background:#091726;color:#eaf4ff;padding:8px}
 small,.hint{color:#b5c8dc}dt{font-weight:700}dd{margin:0;color:#a9eaff}.meters{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .result-links a{margin:6px 8px 0 0} [hidden]{display:none!important}
 </style></head>
@@ -42,6 +42,14 @@ small,.hint{color:#b5c8dc}dt{font-weight:700}dd{margin:0;color:#a9eaff}.meters{d
 <button id="stop" type="button" hidden>Stop and save report</button>
 <div class="result-links" id="results" hidden><a class="action" id="report" target="_blank" rel="noopener">Open stats report</a><a class="action" id="export">Download match JSON</a></div>
 <p class="hint">Live updates depend on processing speed. Team identities and event candidates need review; a dash means unavailable.</p>
+</section>
+<section id="vmix-card" hidden>
+<h2>vMix stats overlay</h2>
+<p>On this same computer, add a <strong>Web Browser</strong> input in vMix, paste this local address, then place the input on an overlay channel. The graphic appears only while live camera analysis is running.</p>
+<label for="vmix-url">Read-only overlay address</label>
+<input id="vmix-url" type="url" readonly>
+<button id="vmix-copy" type="button">Copy overlay address</button>
+<p id="vmix-copy-status" role="status"></p>
 </section></main>
 <script>
 "use strict";
@@ -53,6 +61,8 @@ let connected = false, submitting = false, current = {state:"idle"}, localError 
 const setStatus = text => { if (get("status").textContent !== text) get("status").textContent = text; };
 function draw() {
   const busy = submitting || active.has(current.state);
+  get("vmix-card").hidden = !connected || !current.overlay;
+  if (current.overlay) get("vmix-url").value = location.origin + current.overlay;
   get("upload").disabled = !connected || busy || !get("video").files.length;
   get("live").disabled = !connected || busy;
   get("stop").hidden = !connected || !["starting","working","stopping"].includes(current.state);
@@ -111,6 +121,11 @@ get("upload").onclick = () => {
   if (!file) return;
   const ext=file.name.includes(".") ? "."+file.name.split(".").pop().toLowerCase() : "";
   post("/api/upload",{body:file,headers:{"X-Video-Extension":ext,"X-Exclude-Seconds":get("exclude").value.trim()}},"Receiving the local file…");
+};
+get("vmix-copy").onclick = async () => {
+  const field = get("vmix-url");
+  try { await navigator.clipboard.writeText(field.value); get("vmix-copy-status").textContent = "Copied."; }
+  catch { field.focus(); field.select(); get("vmix-copy-status").textContent = "Selected. Press Ctrl+C to copy."; }
 };
 if (token) { refresh(); setInterval(refresh,1100); }
 </script></body></html>

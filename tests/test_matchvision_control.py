@@ -54,6 +54,11 @@ def test_control_wires_upload_live_stop_and_protected_results(tmp_path):
         try:
             page_status, page = request("/")
             assert page_status == 200 and b"Upload Video" in page and b"Start Live" in page
+            overlay = {"X-MatchVision-Overlay": control.overlay_token}
+            assert request("/overlay")[0] == 200
+            assert request("/api/overlay", headers=good)[0] == 403
+            assert json.loads(request("/api/overlay", headers=overlay)[1]) == {"visible": False}
+            assert request("/api/live", "POST", headers={**overlay, "Origin": origin})[0] == 403
             assert request("/api/live", "POST")[0] == 403
             assert request("/api/live", "POST", headers={**good, "Origin": "https://example.org"})[0] == 403
             assert request("/api/status", headers={**good, "Host": "example.org"})[0] == 403
@@ -70,9 +75,12 @@ def test_control_wires_upload_live_stop_and_protected_results(tmp_path):
             assert request(upload_report["report"].replace("report.html", "uploaded.mp4"))[0] == 404
             assert request("/api/live", "POST", headers=good)[0] == 202
             assert live_running.wait(2)
+            response = json.loads(request("/api/overlay", headers=overlay)[1])
+            assert response == {"visible": True, "possession": None, "candidates": 2}
             assert request("/api/live", "POST", headers=good)[0] == 409
             assert request("/api/stop", "POST", headers=good)[0] == 202
             assert complete()["mode"] == "live" and received[1][0] == 0
+            assert json.loads(request("/api/overlay", headers=overlay)[1]) == {"visible": False}
         finally:
             server.shutdown()
             worker.join(timeout=3)

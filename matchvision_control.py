@@ -43,6 +43,7 @@ class Control:
         self.device = device
         self.runner = runner
         self.token = secrets.token_urlsafe(24)
+        self.overlay_token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
         self.current = None
 
@@ -59,12 +60,24 @@ class Control:
         with self.lock:
             job = self.current
             if not job:
-                return {"state": "idle"}
+                return {"state": "idle", "overlay": f"/overlay#{self.overlay_token}"}
             return {
                 "state": job.state, "mode": job.mode, "progress": job.status,
+                "overlay": f"/overlay#{self.overlay_token}",
                 "error": job.error,
                 "report": f"/results/{self.token}/{job.id}/report.html" if job.state == "complete" else None,
                 "export": f"/results/{self.token}/{job.id}/match.json" if job.state == "complete" else None,
+            }
+
+    def overlay(self):
+        with self.lock:
+            job = self.current
+            if not job or job.mode != "live" or job.state not in {"working", "stopping"} or not job.status:
+                return {"visible": False}
+            return {
+                "visible": True,
+                "possession": job.status.get("possession"),
+                "candidates": job.status.get("candidates", 0),
             }
 
     def set_state(self, job, state, error=""):
@@ -171,6 +184,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             page = Path(__file__).with_name("matchvision_control.html").read_bytes()
             return self.reply(200, page, "text/html; charset=utf-8")
+        if self.path == "/overlay":
+            page = Path(__file__).with_name("matchvision_overlay.html").read_bytes()
+            return self.reply(200, page, "text/html; charset=utf-8")
+        if self.path == "/api/overlay":
+            key = self.headers.get("X-MatchVision-Overlay", "")
+            if not secrets.compare_digest(key, self.control.overlay_token):
+                return self.deny()
+            return self.json(200, self.control.overlay())
         if self.path == "/api/status":
             if not self.authorized():
                 return self.deny()
