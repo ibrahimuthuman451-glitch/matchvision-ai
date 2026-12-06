@@ -8,13 +8,14 @@ interface Props {
   rightTeam: string;
   rows: SummaryRow[];
   unattributed: boolean;
+  reported: boolean;
 }
 
 const format = (value: number | null, row: SummaryRow) =>
   value === null ? "—" : value.toFixed(row.decimals ?? 0) + (row.unit ?? "");
 
 export default memo(function MatchStats({
-  title = "Match stats summary", description, leftTeam, rightTeam, rows, unattributed,
+  title = "Match stats summary", description, leftTeam, rightTeam, rows, unattributed, reported,
 }: Props) {
   return (
     <section id="match-stats" aria-labelledby="match-stats-heading" className="mt-8 scroll-mt-28 rounded-2xl border border-white/20 bg-[#101d2c] p-4 text-white sm:p-6">
@@ -53,7 +54,8 @@ export default memo(function MatchStats({
         </table>
       ) : <p className="mt-4 text-sm text-slate-300">This export has no comparable team stats.</p>}
       <p className="mt-3 text-xs leading-5 text-slate-300">
-        Unavailable stats are omitted or marked with a dash. A zero in a recorded-event row means no team-attributed events of that type were recorded, not necessarily that none occurred.
+        A dash means unavailable, not zero. Event counts describe only the recorded footage. xG calculated from video is an estimate.
+        {reported && " This report includes supplied totals where available."}
         {unattributed && " Events without a team are excluded from team totals."}
       </p>
     </section>
