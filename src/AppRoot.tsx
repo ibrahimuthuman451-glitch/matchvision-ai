@@ -25,6 +25,8 @@ const LegalPage = React.lazy(() =>
   import("./pages/ContentPages").then((m) => ({ default: m.LegalPage }))
 );
 
+const PublicReplay = React.lazy(() => import("./components/PublicReplay"));
+
 interface SessionState {
   user: SessionUser | null;
   usage?: Usage;
@@ -65,8 +67,8 @@ export const Root: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (route.split("?")[0] !== "/demo" && session === null) void refresh();
+  }, [refresh, route, session]);
 
   const onAuthenticated = (user: SessionUser) => {
     setSession({ user });
@@ -83,9 +85,9 @@ export const Root: React.FC = () => {
     navigate("/login", { replace: true });
   };
 
-  if (session === null) return <BootScreen />;
-
   const path = route.split("?")[0];
+  if (path === "/demo") return <PublicReplay />;
+  if (session === null) return <BootScreen />;
   const user = session.user;
 
   // Already signed in? Skip the auth screens.

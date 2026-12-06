@@ -131,6 +131,9 @@ export const Landing: React.FC = () => {
               >
                 Sign in to your workspace
               </Link>
+              <Link to="/demo" className="inline-flex items-center rounded-xl border border-cyan-300/40 px-5 py-3 text-sm font-semibold text-cyan-300 hover:bg-cyan-300/10">
+                Try the sample replay
+              </Link>
             </div>
 
             <p className="mt-4 text-xs text-slate-500 font-mono">
