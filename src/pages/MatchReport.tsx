@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, navigate } from "../lib/router";
 import { api, ApiError, type MatchDetail, type SessionUser, type Usage } from "../lib/api";
 import MatchStats from "../components/MatchStats";
+import VirtualAnalyst from "../components/VirtualAnalyst";
 import { summarizeMatch } from "../services/matchSummary";
 import { WorkspaceShell } from "./WorkspaceShell";
 import {
@@ -191,6 +192,13 @@ export const MatchReport: React.FC<MatchReportProps> = ({ matchId, user, usage, 
               leftTeam={data.match.homeTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 0)?.team_name || "Team A"}
               rightTeam={data.match.awayTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 1)?.team_name || "Team B"}
               {...derived.comparison}
+            />
+            <VirtualAnalyst
+              teams={[
+                data.match.homeTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 0)?.team_name || "Team A",
+                data.match.awayTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 1)?.team_name || "Team B",
+              ]}
+              events={data.payload.events}
             />
 
             {derived.teams.length > 0 && (

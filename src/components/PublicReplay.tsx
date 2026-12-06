@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import MatchStats from "./MatchStats";
+import VirtualAnalyst from "./VirtualAnalyst";
 import { summarizeMatch } from "../services/matchSummary";
 import { buildArtefact, sampleArtefact, type TimelineFrame } from "../services/artefactAdapter";
 import sample from "../../samples/demo_match.json";
@@ -20,6 +21,7 @@ const timeline = sample.timeline.map((frame): TimelineFrame => {
 
 const match = buildArtefact({ ...sample, timeline }, { id: "synthetic-demo", title: "Synthetic match" });
 const summary = summarizeMatch(sample);
+const teams = [match.stats[0]?.teamName ?? "Team A", match.stats[1]?.teamName ?? "Team B"] as const;
 const palette = ["#64deff", "#ffcc79"];
 const x = (m: number) => (m + 52.5) * 10;
 const y = (m: number) => (34 - m) * 10;
@@ -59,8 +61,9 @@ export default function PublicReplay({ backHref = "/", backLabel = "MatchVision 
       <p className="mt-4 max-w-2xl leading-7 text-slate-200">Replay {match.durationSec} seconds of sample tracking data. Follow player movement, jump to key moments and compare team shape and possession.</p>
       <p className="mt-2 text-sm text-slate-300">No video upload, live analysis or broadcast integration in this demo.</p>
       <a href="#match-stats" className="mt-4 inline-block text-sm font-semibold text-cyan-300 underline hover:text-white">Jump to match stats</a>
+      <a href="#virtual-analyst" className="ml-4 mt-4 inline-block text-sm font-semibold text-cyan-300 underline hover:text-white">Open Virtual Video Analyst</a>
       <div className="mt-7 grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-        <section aria-label="Tactical replay" className="min-w-0 rounded-2xl border border-white/20 bg-white/5 p-3 sm:p-5">
+        <section id="tactical-replay" aria-label="Tactical replay" className="min-w-0 scroll-mt-28 rounded-2xl border border-white/20 bg-white/5 p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap gap-4 text-xs font-bold">
             {match.stats.map((team) => <span style={{ color: palette[team.teamId] }} key={team.teamId}>● {team.teamName}</span>)}
             <span>● Ball</span>
@@ -101,6 +104,7 @@ export default function PublicReplay({ backHref = "/", backLabel = "MatchVision 
         rightTeam={match.stats[1]?.teamName ?? "Team B"}
         {...summary}
       />
+      <VirtualAnalyst teams={teams} events={sample.events} currentTime={time} onSeek={seek} sample />
     </div>
   </div>;
 }
