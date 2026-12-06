@@ -7,7 +7,8 @@ import webbrowser
 from pipeline.footage_filter import FootageFilter, parse_range
 
 
-def analyze(video, directory, exclude=(), model="yolov8n.pt", device="auto", max_frames=None, detector=None):
+def analyze(video, directory, exclude=(), model="yolov8n.pt", device="auto", max_frames=None, detector=None,
+            stop_requested=None, on_progress=None):
     from pipeline.video_pipeline import MatchVisionPipeline
     from pipeline.auto_report import make_html_report, qualified_payload
 
@@ -15,7 +16,10 @@ def analyze(video, directory, exclude=(), model="yolov8n.pt", device="auto", max
     if detector is None and pipeline.detector.model is None:
         raise RuntimeError("No YOLO model loaded. Install requirements.txt and provide working YOLO weights with --model.")
     output = directory / "tracked.mp4"
-    result = pipeline.process_video(str(video), str(output), max_frames=max_frames, footage_filter=FootageFilter(exclude))
+    source = video if isinstance(video, int) else str(video)
+    result = pipeline.process_video(source, str(output), max_frames=max_frames,
+                                    footage_filter=FootageFilter(exclude),
+                                    stop_requested=stop_requested, on_progress=on_progress)
     if not result["processed_frames"]:
         raise RuntimeError("The input opened but no video frames could be decoded.")
     payload = qualified_payload(pipeline, result)

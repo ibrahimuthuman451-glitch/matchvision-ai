@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MatchVision AI operator</title>
+<style>
+:root{color-scheme:dark}body{background:#091726;color:#eaf4ff;margin:0;font:16px/1.55 system-ui}
+main{max-width:940px;margin:auto;padding:24px}h1{font-size:clamp(2rem,7vw,3.5rem);margin:.2em 0}
+h2,h3{line-height:1.2}.eyebrow{color:#98e8ff;font-size:.85rem;text-transform:uppercase;letter-spacing:.14em}
+section{background:#13253b;border:1px solid #38516a;border-radius:16px;padding:18px;margin:12px 0}
+.inputs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+button,a.action{display:inline-block;background:#92e2ff;color:#092332;border:0;border-radius:10px;padding:10px 14px;font:700 1rem system-ui;cursor:pointer;text-decoration:none}
+button:disabled{opacity:.5;cursor:not-allowed}input{display:block;box-sizing:border-box;max-width:100%;margin:7px 0 12px;font:inherit}
+input[type=text]{width:100%;border:1px solid #617e9a;border-radius:7px;background:#091726;color:#eaf4ff;padding:8px}
+small,.hint{color:#b5c8dc}dt{font-weight:700}dd{margin:0;color:#a9eaff}.meters{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.result-links a{margin:6px 8px 0 0} [hidden]{display:none!important}
+</style></head>
+<body><main>
+<p class="eyebrow">Local operator · Camera and recordings</p><h1>MatchVision AI</h1>
+<p>Analyze football footage on this computer. Start with one wide, steady camera view of the pitch. This page does not send footage to the public website.</p>
+<div class="inputs">
+<section><h2>Recorded match</h2>
+<label for="video">Video file (up to 400 MB)</label>
+<input id="video" type="file" accept="video/*,.mkv,.m4v">
+<label for="exclude">Replay intervals to skip (optional)</label>
+<input id="exclude" type="text" maxlength="256" placeholder="65-72.5, 490-520">
+<small>Use start and end seconds from the original recording.</small><br>
+<button id="upload" type="button" disabled>Upload Video</button></section>
+<section><h2>Live camera</h2>
+<p>Start a connected camera on this computer (default device). You’ll see counters while frames are processed. Stop to save the report, or let the session end after 10 minutes.</p>
+<p class="hint">Camera only. No YouTube Live link or cloud broadcast input.</p>
+<button id="live" type="button" disabled>Start Live</button></section>
+</div>
+<section><h2>Analysis status</h2>
+<p id="status" role="status">Open the address shown by the launcher.</p>
+<dl class="meters" id="meters" hidden>
+<div><dt>Frames read</dt><dd id="frames">0</dd></div>
+<div><dt>Likely pitch</dt><dd id="kept">0</dd></div>
+<div><dt>Skipped</dt><dd id="skipped">0</dd></div>
+<div><dt>Event candidates</dt><dd id="candidates">0</dd></div>
+<div><dt>Possession A / B</dt><dd id="possession">—</dd></div>
+</dl>
+<button id="stop" type="button" hidden>Stop and save report</button>
+<div class="result-links" id="results" hidden><a class="action" id="report" target="_blank" rel="noopener">Open stats report</a><a class="action" id="export">Download match JSON</a></div>
+<p class="hint">Live updates depend on processing speed. Team identities and event candidates need review; a dash means unavailable.</p>
+</section></main>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const token = location.hash.slice(1);
+const headers = {"X-MatchVision-Token":token};
+const active = new Set(["receiving","starting","working","stopping"]);
+let connected = false, submitting = false, current = {state:"idle"}, localError = "", revision = 0;
+const setStatus = text => { if (get("status").textContent !== text) get("status").textContent = text; };
+function draw() {
+  const busy = submitting || active.has(current.state);
+  get("upload").disabled = !connected || busy || !get("video").files.length;
+  get("live").disabled = !connected || busy;
+  get("stop").hidden = !connected || !["starting","working","stopping"].includes(current.state);
+  get("stop").disabled = submitting || current.state === "stopping";
+  const m = current.progress;
+  get("meters").hidden = !m || !Object.hasOwn(m,"frames");
+  if (m && Object.hasOwn(m,"frames")) {
+    for (const name of ["frames","kept","skipped","candidates"]) get(name).textContent = m[name];
+    get("possession").textContent = m.possession ? m.possession.map(n => n.toFixed(1)+"%").join(" / ") : "—";
+  }
+  get("results").hidden = !connected || busy || !current.report;
+  if (current.report) {
+    get("report").href = current.report;
+    get("export").href = current.export;
+  }
+  const states = {
+    idle:"Ready. Choose a recording or start your camera.",
+    receiving:"Receiving the local file…",
+    starting:current.mode === "live" ? "Starting the camera and detector…" : "Loading the detector…",
+    working:current.mode === "live" ? "Camera analysis running." : "Analyzing the recording.",
+    stopping:"Finishing the report…",
+    complete:"Report ready.",
+    error:current.error || "Analysis could not finish."
+  };
+  if (!submitting) setStatus(localError || (connected ? states[current.state] || "Ready." : "Cannot reach the local launcher. Keep its window open."));
+}
+async function refresh() {
+  const started = revision;
+  try {
+    const response = await fetch("/api/status",{headers,cache:"no-store"});
+    if (!response.ok) throw Error("Open the address shown by the launcher.");
+    const latest = await response.json();
+    if(started === revision) { current = latest; connected = true; }
+  } catch {
+    if(started === revision) connected = false;
+  }
+  draw();
+}
+async function post(path, options, label) {
+  if (submitting || !connected) return;
+  revision++;
+  submitting = true; localError = ""; draw(); setStatus(label);
+  try {
+    const response = await fetch(path,{method:"POST",...options,headers:{...headers,...options.headers}});
+    const payload = await response.json();
+    if (!response.ok) throw Error(payload.error || "The request failed.");
+    current = {...current, state:payload.state, report:null, export:null};
+  } catch (e) { localError = e.message; }
+  finally { submitting=false; await refresh(); }
+}
+get("video").addEventListener("change",draw);
+get("live").onclick = () => post("/api/live",{},"Starting the camera and detector…");
+get("stop").onclick = () => post("/api/stop",{},"Stopping and saving…");
+get("upload").onclick = () => {
+  const file=get("video").files[0];
+  if (!file) return;
+  const ext=file.name.includes(".") ? "."+file.name.split(".").pop().toLowerCase() : "";
+  post("/api/upload",{body:file,headers:{"X-Video-Extension":ext,"X-Exclude-Seconds":get("exclude").value.trim()}},"Receiving the local file…");
+};
+if (token) { refresh(); setInterval(refresh,1100); }
+</script></body></html>
