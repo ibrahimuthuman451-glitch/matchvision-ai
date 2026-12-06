@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import MatchStats from "./MatchStats";
+import { summarizeMatch } from "../services/matchSummary";
 import { buildArtefact, sampleArtefact, type TimelineFrame } from "../services/artefactAdapter";
 import sample from "../../samples/demo_match.json";
 
@@ -17,6 +19,7 @@ const timeline = sample.timeline.map((frame): TimelineFrame => {
 });
 
 const match = buildArtefact({ ...sample, timeline }, { id: "synthetic-demo", title: "Synthetic match" });
+const summary = summarizeMatch(sample);
 const palette = ["#64deff", "#ffcc79"];
 const x = (m: number) => (m + 52.5) * 10;
 const y = (m: number) => (34 - m) * 10;
@@ -55,6 +58,7 @@ export default function PublicReplay({ backHref = "/", backLabel = "MatchVision 
       <h1 className="mt-2 text-4xl font-bold text-white sm:text-6xl">MatchVision AI</h1>
       <p className="mt-4 max-w-2xl leading-7 text-slate-200">Replay {match.durationSec} seconds of sample tracking data. Follow player movement, jump to key moments and compare team shape and possession.</p>
       <p className="mt-2 text-sm text-slate-300">No video upload, live analysis or broadcast integration in this demo.</p>
+      <a href="#match-stats" className="mt-4 inline-block text-sm font-semibold text-cyan-300 underline hover:text-white">Jump to match stats</a>
       <div className="mt-7 grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
         <section aria-label="Tactical replay" className="min-w-0 rounded-2xl border border-white/20 bg-white/5 p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap gap-4 text-xs font-bold">
@@ -91,19 +95,12 @@ export default function PublicReplay({ backHref = "/", backLabel = "MatchVision 
           </ol>
         </section>
       </div>
-      <section aria-labelledby="seg-stats" className="mt-7">
-        <h2 id="seg-stats" className="text-xl font-bold text-white">Sample segment stats</h2>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          {match.stats.map((team) => <article key={team.teamId} className="rounded-2xl border border-white/20 bg-white/5 p-4">
-            <h3 className="font-bold" style={{color: palette[team.teamId]}}>{team.teamName}</h3>
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-300 sm:text-sm">
-              <div><dt>Possession</dt><dd className="mt-1 text-xl font-bold text-white">{team.possessionPct}%</dd></div>
-              <div><dt>Team width</dt><dd className="mt-1 text-xl font-bold text-white">{team.widthM} m</dd></div>
-              <div><dt>Team length</dt><dd className="mt-1 text-xl font-bold text-white">{team.lengthM} m</dd></div>
-            </dl>
-          </article>)}
-        </div>
-      </section>
+      <MatchStats
+        description="Comparison for the 20-second synthetic sample, not the YouTube match."
+        leftTeam={match.stats[0]?.teamName ?? "Team A"}
+        rightTeam={match.stats[1]?.teamName ?? "Team B"}
+        {...summary}
+      />
     </div>
   </div>;
 }

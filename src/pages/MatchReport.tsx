@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, navigate } from "../lib/router";
 import { api, ApiError, type MatchDetail, type SessionUser, type Usage } from "../lib/api";
+import MatchStats from "../components/MatchStats";
+import { summarizeMatch } from "../services/matchSummary";
 import { WorkspaceShell } from "./WorkspaceShell";
 import {
   AlertTriangle,
@@ -103,6 +105,7 @@ export const MatchReport: React.FC<MatchReportProps> = ({ matchId, user, usage, 
       .slice(0, 12);
 
     return {
+      comparison: summarizeMatch(payload),
       players,
       teams,
       events,
@@ -182,6 +185,13 @@ export const MatchReport: React.FC<MatchReportProps> = ({ matchId, user, usage, 
               <Kpi icon={Gauge} label="Top speed" value={`${num(derived.topSpeed)} km/h`} hint="Fastest recorded player" />
               <Kpi icon={Radio} label="Events detected" value={String(derived.events.length)} hint="Technical & tactical" />
             </section>
+
+            <MatchStats
+              description="Team comparison from this MatchVision export. Counts cover the recorded footage, not necessarily a full match."
+              leftTeam={data.match.homeTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 0)?.team_name || "Team A"}
+              rightTeam={data.match.awayTeam || derived.teams.find((team) => (team.team_id ?? team.id) === 1)?.team_name || "Team B"}
+              {...derived.comparison}
+            />
 
             {derived.teams.length > 0 && (
               <section className="mt-8">
