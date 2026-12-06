@@ -62,6 +62,15 @@ class FootballEventDetector:
         self.last_event_frames: Dict[str, int] = {}
         self.cooldown_frames = int(1.2 * fps)  # 1.2 second duplicate suppression window
 
+    def reset_continuity(self) -> None:
+        """Clear motion carried across a cut, without discarding event IDs or totals."""
+        self.pass_origin_player = None
+        self.pass_origin_team = None
+        self.pass_origin_loc = None
+        self.pass_start_frame = None
+        self.pass_in_flight = False
+        self.last_event_frames.clear()
+
     def update(
         self,
         ball_state,  # BallState from BallTracker

@@ -19,3 +19,5 @@ demo_match.json
 .env.*
 !.env.example
 .cline-home/
+
+matchvision-runs/

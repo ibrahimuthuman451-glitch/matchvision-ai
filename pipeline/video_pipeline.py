@@ -70,7 +70,8 @@ class MatchVisionPipeline:
         output_video_path: str = "tracked_match.mp4",
         max_frames: Optional[int] = None,
         stride: int = 1,
-        show_preview: bool = False
+        show_preview: bool = False,
+        footage_filter=None
     ) -> Dict:
         """Processes a video file end-to-end and outputs diagnostic tracked footage.
 
@@ -80,12 +81,18 @@ class MatchVisionPipeline:
             max_frames: Optional limit for benchmarking.
             stride: Process every Nth frame (default 1 for full temporal continuity).
             show_preview: If True, renders live cv2.imshow window.
+            footage_filter: Optional FootageFilter for evidence-gated broadcast analysis.
 
         Returns:
             Dictionary of summary telemetry, event counts, and tracking statistics.
         """
         if not os.path.exists(input_video_path):
             raise FileNotFoundError(f"Input video file not found: {input_video_path}")
+
+        if footage_filter is not None and stride != 1:
+            raise ValueError("Evidence-gated analysis needs consecutive frames (stride=1).")
+        if os.path.abspath(input_video_path) == os.path.abspath(output_video_path):
+            raise ValueError("Input and output video paths must be different.")
 
         # A pipeline instance can process several matches; never leak state between runs
         self._reset_match_state()
@@ -96,7 +103,9 @@ class MatchVisionPipeline:
 
         src_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         src_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        src_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        src_fps = cap.get(cv2.CAP_PROP_FPS)
+        if not np.isfinite(src_fps) or src_fps <= 0:
+            src_fps = 30.0
         total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
         # Keep every kinematic/event model on the real source frame rate
@@ -112,12 +121,17 @@ class MatchVisionPipeline:
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
         writer = cv2.VideoWriter(output_video_path, fourcc, src_fps / stride, (src_w, src_h))
 
+        if not writer.isOpened():
+            cap.release()
+            raise RuntimeError(f"Failed to create output video: {output_video_path}")
+
         frame_idx = 0
         processed_count = 0
+        possession_coverage = 0
+        previous_pitch = False
+        had_pitch = False
         start_time = time.time()
         latencies = []
-
-        all_detected_events = []
 
         try:
             while cap.isOpened():
@@ -131,6 +145,27 @@ class MatchVisionPipeline:
 
                 if max_frames and processed_count >= max_frames:
                     break
+
+                if footage_filter is not None:
+                    # Retain source time in the output. Skipped frames are never
+                    # passed to detection, tracking, or the event counters.
+                    kind = footage_filter.observe(frame, (frame_idx - 1) / src_fps, frame_idx / src_fps)
+                    if kind != "likely_pitch":
+                        if previous_pitch or frame_idx % self.timeline_stride == 0:
+                            self.timeline.append({"t": round(frame_idx / src_fps, 2), "b": None, "p": {}})
+                        previous_pitch = False
+                        cv2.rectangle(frame, (0, 0), (src_w, 40), (18, 18, 18), -1)
+                        cv2.putText(frame, "SKIPPED: " + kind.replace("_", " "), (12, 27),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (240, 240, 240), 1, cv2.LINE_AA)
+                        writer.write(frame)
+                        processed_count += 1
+                        continue
+                    if had_pitch and not previous_pitch:
+                        self.tracker.tracked_players.clear()
+                        self.tracker.lost_players.clear()
+                        self.ball_tracker = BallTracker(fps=float(src_fps))
+                        self.event_detector.reset_continuity()
+                    previous_pitch = had_pitch = True
 
                 t0 = time.time()
 
@@ -159,14 +194,33 @@ class MatchVisionPipeline:
                 ball_state = self.ball_tracker.update(ball_det, self.calibrator, tracked_players, frame_idx)
 
                 # Step 5: Technical and tactical event detection
-                new_events = self.event_detector.update(ball_state, tracked_players, frame_idx)
-                all_detected_events.extend(new_events)
-                self.events.extend(new_events)
+                if footage_filter is None or (ball_state.is_detected and self.team_identifier.team_centers is not None):
+                    new_events = self.event_detector.update(ball_state, tracked_players, frame_idx)
+                    if footage_filter is not None:
+                        # Existing shot outcome and final-third heuristic are not
+                        # sufficiently grounded for automatic box-score totals.
+                        new_events = [event for event in new_events if event.event_type in
+                                      ("pass_complete", "turnover", "shot")]
+                        for event in new_events:
+                            if event.event_type == "shot":
+                                event.event_type = "shot_candidate"
+                                event.outcome = "unverified"
+                                event.metadata.pop("xg", None)
+                    self.events.extend(new_events)
+                elif self.event_detector.pass_origin_player is not None:
+                    if self.ball_tracker.consecutive_misses > round(src_fps * 0.25):
+                        self.event_detector.reset_continuity()
 
                 # Step 6: Kinematics & spatial metrics
                 self.analytics.update_player_kinematics(tracked_players)
-                if ball_state.possession_team_id in (0, 1):
+                if ball_state.possession_team_id in (0, 1) and (
+                    footage_filter is None or (
+                        ball_state.is_detected and ball_state.possession_confidence >= 0.35
+                        and self.team_identifier.team_centers is not None
+                    )
+                ):
                     self.analytics.possession_frames[ball_state.possession_team_id] += 1
+                    possession_coverage += 1
 
                 # Step 6b: Record a sparse, real replay timeline for the web studio
                 if frame_idx % self.timeline_stride == 0:
@@ -203,9 +257,11 @@ class MatchVisionPipeline:
             "throughput_fps": self.fps_throughput,
             "avg_latency_ms": self.avg_latency_ms,
             "unique_players_tracked": self.tracker.next_id - 1,
-            "total_events_detected": len(all_detected_events),
+            "total_events_detected": len(self.events),
             "timeline_samples": len(self.timeline),
-            "calibration_status": "Calibrated" if self.calibrator.is_calibrated else "Degraded"
+            "calibration_status": "Default camera projection (unverified)" if footage_filter is not None
+                else ("Calibrated" if self.calibrator.is_calibrated else "Degraded"),
+            **({"footage_analysis": footage_filter.result(possession_coverage, src_fps)} if footage_filter is not None else {}),
         }
 
     def _reset_match_state(self) -> None:

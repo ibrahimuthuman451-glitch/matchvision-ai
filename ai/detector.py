@@ -108,22 +108,15 @@ class FootballDetector:
                     conf = float(box.conf[0].cpu().numpy())
                     raw_cls = int(box.cls[0].cpu().numpy())
 
-                    # Map YOLO classes to football classes
-                    # Standard COCO: 0 = person, 32 = sports ball
-                    if raw_cls == 32:
-                        cls_id = 3
-                        if conf < self.ball_conf_threshold:
-                            continue
-                    elif raw_cls == 0:
-                        # Person: default to player, refined by referee/goalkeeper sub-classifiers
-                        cls_id = 0
-                        if conf < self.conf_threshold:
-                            continue
-                    elif raw_cls in self.CLASS_MAPPING:
-                        cls_id = raw_cls
-                        if conf < self.conf_threshold:
-                            continue
+                    # Class IDs are dataset-specific. With COCO, raw IDs
+                    # 1–3 are bicycle/car/motorcycle, not football classes.
+                    names = self.model.names
+                    if isinstance(names, dict):
+                        raw_name = names.get(raw_cls, "")
                     else:
+                        raw_name = names[raw_cls] if 0 <= raw_cls < len(names) else ""
+                    cls_id = self._football_class(raw_name)
+                    if cls_id is None or conf < (self.ball_conf_threshold if cls_id == 3 else self.conf_threshold):
                         continue
 
                     # Filter non-pitch objects if pitch boundary polygon provided
@@ -162,6 +155,16 @@ class FootballDetector:
             detections = self._heuristic_fallback(frame)
 
         return detections
+
+    @staticmethod
+    def _football_class(label: str) -> Optional[int]:
+        normalized = str(label).strip().lower().replace("_", " ").replace("-", " ")
+        return {
+            "person": 0, "player": 0, "football player": 0, "outfield player": 0,
+            "goalkeeper": 1, "keeper": 1,
+            "referee": 2, "assistant referee": 2,
+            "ball": 3, "sports ball": 3, "football": 3,
+        }.get(normalized)
 
     def _heuristic_fallback(self, frame: Any) -> List[Detection]:
         """Provides simulated detections for pipeline integration testing."""

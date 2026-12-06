@@ -39,6 +39,36 @@ npm run build && NODE_ENV=production npm start
 Create an account at `/signup`. The SQLite database is created automatically at `DATABASE_PATH`
 (`./data/matchvision.db` by default).
 
+## Automatic analysis of a recorded match
+
+On Windows, install the Python dependencies in a virtual environment from this
+project folder, then double-click `Analyze-Video.cmd` and pick a local MP4
+(or drag a video onto the launcher). The first run needs YOLO weights available.
+You can use the command line on any supported desktop:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe analyze_video.py --video "C:\Videos\match.mp4" --open
+```
+
+For a short test, add `--max-frames 900`. Skip known replay or break intervals with
+`--exclude 65-72.5 --exclude 490-520` (seconds on the original recording).
+Use `--model PATH` for your own supported YOLO weights.
+
+Each run writes **report.html**, **match.json** and **tracked.mp4** in a new folder
+under **matchvision-runs**. The report shows coverage, estimated possession when
+enough visible-ball samples are available, and team-tagged moments to review.
+The annotated video retains original timestamps and labels skipped sections; the
+JSON can be imported into the MatchVision workspace.
+
+The picture-based filter looks for a broad, visible pitch. Ads, studio footage
+and many close-ups without a clear pitch are excluded from the counters. Green
+graphics may pass, and on-pitch replays are not reliably recognized without an
+exclusion range. Kit identities and candidate events need review. The report
+leaves official shots, xG and other unmeasured categories blank. This is local
+file analysis, not web video ingestion or a live-feed service.
+
 ## Produce a match artefact
 
 ```bash
